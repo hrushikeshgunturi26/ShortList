@@ -20,6 +20,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.DialogProperties
 
 data class FilmProject(
     val id: String,
@@ -33,7 +34,12 @@ data class FilmProject(
 fun ProjectsScreen(
     projects: List<FilmProject>,
     onCreateProject: (String, String) -> Unit,
-    onProjectClick: (String) -> Unit
+    onProjectClick: (String) -> Unit,
+    isSaving: Boolean,
+    saveError: String?,
+    createdProjectId: String?,
+    onProjectCreatedHandled: () -> Unit,
+    onClearError: () -> Unit
 ) {
     val gold = Color(0xFFFFD99A)
     val muted = Color(0xFFB9B1C8)
@@ -41,15 +47,32 @@ fun ProjectsScreen(
     var showNewProject by rememberSaveable {
         mutableStateOf(false)
     }
+
     var title by rememberSaveable {
         mutableStateOf("")
     }
+
     var description by rememberSaveable {
         mutableStateOf("")
     }
 
+    var titleError by rememberSaveable {
+        mutableStateOf<String?>(null)
+    }
+
     val totalShots = projects.sumOf { it.totalShots }
     val filmedShots = projects.sumOf { it.filmedShots }
+
+    // Close and clear the dialog only after Firestore confirms success.
+    LaunchedEffect(createdProjectId) {
+        if (createdProjectId != null) {
+            showNewProject = false
+            title = ""
+            description = ""
+            titleError = null
+            onProjectCreatedHandled()
+        }
+    }
 
     Box(
         modifier = Modifier
@@ -80,7 +103,7 @@ fun ProjectsScreen(
                         letterSpacing = 3.sp
                     )
 
-                    Spacer(modifier = Modifier.height(18.dp))
+                    Spacer(Modifier.height(18.dp))
 
                     Text(
                         text = "Your stories,\nyour next shot.",
@@ -90,7 +113,7 @@ fun ProjectsScreen(
                         fontWeight = FontWeight.Bold
                     )
 
-                    Spacer(modifier = Modifier.height(10.dp))
+                    Spacer(Modifier.height(10.dp))
 
                     Text(
                         text = "A little planning. A great film.",
@@ -135,10 +158,11 @@ fun ProjectsScreen(
             item {
                 Button(
                     onClick = {
-                        title = ""
-                        description = ""
+                        onClearError()
+                        titleError = null
                         showNewProject = true
                     },
+                    enabled = !isSaving,
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(16.dp),
                     contentPadding = PaddingValues(vertical = 16.dp),
@@ -192,7 +216,7 @@ fun ProjectsScreen(
                             fontWeight = FontWeight.SemiBold
                         )
 
-                        Spacer(modifier = Modifier.height(10.dp))
+                        Spacer(Modifier.height(10.dp))
 
                         Text(
                             text = "Tap New Project to start planning your film.",
@@ -210,6 +234,7 @@ fun ProjectsScreen(
             ) { project ->
                 FilmProjectCard(
                     project = project,
+                    enabled = !isSaving,
                     onClick = {
                         onProjectClick(project.id)
                     }
@@ -230,8 +255,15 @@ fun ProjectsScreen(
     if (showNewProject) {
         AlertDialog(
             onDismissRequest = {
-                showNewProject = false
+                if (!isSaving) {
+                    showNewProject = false
+                    onClearError()
+                }
             },
+            properties = DialogProperties(
+                dismissOnBackPress = !isSaving,
+                dismissOnClickOutside = !isSaving
+            ),
             containerColor = Color(0xFF252238),
             titleContentColor = Color.White,
             title = {
@@ -256,13 +288,17 @@ fun ProjectsScreen(
                         value = title,
                         onValueChange = {
                             title = it.take(60)
+                            titleError = null
+                            onClearError()
                         },
-                        label = {
-                            Text("Project title")
-                        },
+                        enabled = !isSaving,
+                        label = { Text("Project title") },
                         singleLine = true,
+                        isError = titleError != null,
                         supportingText = {
-                            Text("${title.length}/60")
+                            Text(
+                                text = titleError ?: "${title.length}/60"
+                            )
                         },
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(12.dp),
@@ -273,10 +309,10 @@ fun ProjectsScreen(
                         value = description,
                         onValueChange = {
                             description = it.take(250)
+                            onClearError()
                         },
-                        label = {
-                            Text("Description (optional)")
-                        },
+                        enabled = !isSaving,
+                        label = { Text("Description (optional)") },
                         minLines = 3,
                         maxLines = 4,
                         supportingText = {
@@ -286,18 +322,50 @@ fun ProjectsScreen(
                         shape = RoundedCornerShape(12.dp),
                         colors = projectFieldColors()
                     )
+
+                    saveError?.let { message ->
+                        Text(
+                            text = message,
+                            color = Color(0xFFFFB4AB),
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                    }
+
+                    if (isSaving) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(20.dp),
+                                color = gold,
+                                strokeWidth = 2.dp
+                            )
+
+                            Text(
+                                text = "Saving your project…",
+                                color = muted
+                            )
+                        }
+                    }
                 }
             },
             confirmButton = {
                 TextButton(
-                    enabled = title.isNotBlank(),
+                    enabled = !isSaving,
                     onClick = {
-                        if (title.isNotBlank()) {
+                        if (title.isBlank()) {
+                            titleError = "Enter a project title."
+                        } else {
+                            titleError = null
+                            onClearError()
+
                             onCreateProject(
                                 title.trim(),
                                 description.trim()
                             )
-                            showNewProject = false
+
+                            // Do not close here: wait for createdProjectId.
                         }
                     },
                     colors = ButtonDefaults.textButtonColors(
@@ -305,13 +373,23 @@ fun ProjectsScreen(
                         disabledContentColor = muted.copy(alpha = 0.4f)
                     )
                 ) {
-                    Text("Create project")
+                    Text(
+                        text = if (isSaving) {
+                            "Saving…"
+                        } else {
+                            "Create project"
+                        }
+                    )
                 }
             },
             dismissButton = {
                 TextButton(
+                    enabled = !isSaving,
                     onClick = {
                         showNewProject = false
+                        titleError = null
+                        onClearError()
+                        // Keep the draft when the dialog is dismissed.
                     },
                     colors = ButtonDefaults.textButtonColors(
                         contentColor = muted
@@ -339,7 +417,7 @@ private fun ProjectStatistic(
             fontWeight = FontWeight.Bold
         )
 
-        Spacer(modifier = Modifier.height(5.dp))
+        Spacer(Modifier.height(5.dp))
 
         Text(
             text = label,
@@ -352,6 +430,7 @@ private fun ProjectStatistic(
 @Composable
 private fun FilmProjectCard(
     project: FilmProject,
+    enabled: Boolean,
     onClick: () -> Unit
 ) {
     val progress = if (project.totalShots > 0) {
@@ -377,7 +456,10 @@ private fun FilmProjectCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clickable(onClick = onClick)
+                .clickable(
+                    enabled = enabled,
+                    onClick = onClick
+                )
                 .padding(20.dp)
         ) {
             Text(
@@ -395,7 +477,7 @@ private fun FilmProjectCard(
                 letterSpacing = 2.sp
             )
 
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(Modifier.height(12.dp))
 
             Text(
                 text = project.title,
@@ -406,7 +488,7 @@ private fun FilmProjectCard(
                 overflow = TextOverflow.Ellipsis
             )
 
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(Modifier.height(8.dp))
 
             Text(
                 text = project.description.ifBlank {
@@ -419,7 +501,7 @@ private fun FilmProjectCard(
                 overflow = TextOverflow.Ellipsis
             )
 
-            Spacer(modifier = Modifier.height(20.dp))
+            Spacer(Modifier.height(20.dp))
 
             Box(
                 modifier = Modifier
@@ -443,7 +525,7 @@ private fun FilmProjectCard(
                 }
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(Modifier.height(12.dp))
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -470,13 +552,18 @@ private fun FilmProjectCard(
 private fun projectFieldColors() = OutlinedTextFieldDefaults.colors(
     focusedTextColor = Color.White,
     unfocusedTextColor = Color.White,
+    disabledTextColor = Color(0xFFB9B1C8),
     cursorColor = Color(0xFFFFD99A),
     focusedBorderColor = Color(0xFFFFD99A),
     unfocusedBorderColor = Color(0xFF777085),
     focusedLabelColor = Color(0xFFFFD99A),
     unfocusedLabelColor = Color(0xFFB9B1C8),
     focusedSupportingTextColor = Color(0xFFB9B1C8),
-    unfocusedSupportingTextColor = Color(0xFFB9B1C8)
+    unfocusedSupportingTextColor = Color(0xFFB9B1C8),
+    errorTextColor = Color.White,
+    errorBorderColor = Color(0xFFFFB4AB),
+    errorLabelColor = Color(0xFFFFB4AB),
+    errorSupportingTextColor = Color(0xFFFFB4AB)
 )
 
 @Preview(showBackground = true)
@@ -484,22 +571,14 @@ private fun projectFieldColors() = OutlinedTextFieldDefaults.colors(
 private fun ProjectsScreenPreview() {
     MaterialTheme {
         ProjectsScreen(
-            projects = listOf(
-                FilmProject(
-                    id = "preview-1",
-                    title = "The Last Train",
-                    description = "A chance meeting on a quiet journey home.",
-                    totalShots = 2,
-                    filmedShots = 1
-                ),
-                FilmProject(
-                    id = "preview-2",
-                    title = "Sunday Morning",
-                    description = "Finding a little magic in everyday moments."
-                )
-            ),
+            projects = emptyList(),
             onCreateProject = { _, _ -> },
-            onProjectClick = {}
+            onProjectClick = {},
+            isSaving = false,
+            saveError = null,
+            createdProjectId = null,
+            onProjectCreatedHandled = {},
+            onClearError = {}
         )
     }
 }
