@@ -46,14 +46,17 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.shortlist.ui.theme.ShortListTheme
 import com.google.firebase.FirebaseNetworkException
 import com.google.firebase.FirebaseTooManyRequestsException
 import com.google.firebase.auth.FirebaseAuth
@@ -64,9 +67,14 @@ fun LoginScreen(
     onSignUpClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val auth = remember { FirebaseAuth.getInstance() }
-    val focusManager = LocalFocusManager.current
+    // Android Studio previews do not initialise Firebase.
+    val isPreview = LocalInspectionMode.current
 
+    val auth = remember(isPreview) {
+        if (isPreview) null else FirebaseAuth.getInstance()
+    }
+
+    val focusManager = LocalFocusManager.current
     val latestOnLoginSuccess by rememberUpdatedState(onLoginSuccess)
 
     var email by rememberSaveable { mutableStateOf("") }
@@ -91,13 +99,18 @@ fun LoginScreen(
         }
     }
 
-    val entranceAlpha = remember { Animatable(0f) }
+    // Show content immediately in Preview; animate when running the app.
+    val entranceAlpha = remember(isPreview) {
+        Animatable(if (isPreview) 1f else 0f)
+    }
 
-    LaunchedEffect(Unit) {
-        entranceAlpha.animateTo(
-            targetValue = 1f,
-            animationSpec = tween(durationMillis = 700)
-        )
+    LaunchedEffect(isPreview) {
+        if (!isPreview) {
+            entranceAlpha.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(durationMillis = 700)
+            )
+        }
     }
 
     val accent = Color(0xFFA78BFA)
@@ -119,14 +132,18 @@ fun LoginScreen(
     )
 
     fun login() {
-        if (isLoading) return
+        if (isLoading || isPreview) return
+        val firebaseAuth = auth ?: return
 
         val cleanEmail = email.trim()
 
         emailError = when {
-            cleanEmail.isEmpty() -> "Enter your email address."
+            cleanEmail.isEmpty() ->
+                "Enter your email address."
+
             !Patterns.EMAIL_ADDRESS.matcher(cleanEmail).matches() ->
                 "Enter a valid email address."
+
             else -> null
         }
 
@@ -144,7 +161,7 @@ fun LoginScreen(
         isLoading = true
 
         // Do not trim passwords: spaces may be part of the password.
-        auth.signInWithEmailAndPassword(cleanEmail, password)
+        firebaseAuth.signInWithEmailAndPassword(cleanEmail, password)
             .addOnCompleteListener { task ->
                 if (screenActive.value) {
                     isLoading = false
@@ -377,5 +394,21 @@ fun LoginScreen(
                 textAlign = TextAlign.Center
             )
         }
+    }
+}
+
+@Preview(
+    name = "Login Screen",
+    showBackground = true,
+    widthDp = 390,
+    heightDp = 900
+)
+@Composable
+private fun LoginScreenPreview() {
+    ShortListTheme {
+        LoginScreen(
+            onLoginSuccess = {},
+            onSignUpClick = {}
+        )
     }
 }

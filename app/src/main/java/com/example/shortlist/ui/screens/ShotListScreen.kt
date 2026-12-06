@@ -2,11 +2,11 @@ package com.example.shortlist.ui.screens
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -15,8 +15,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.shortlist.ui.theme.ShortListTheme
 
 data class FilmShot(
     val id: String,
@@ -420,5 +422,106 @@ private fun ShotListCard(
                 Text("Edit shot")
             }
         }
+    }
+}
+
+// Sample data belongs only to this preview.
+// Interactive Preview supports toggling the filmed status.
+@Preview(
+    name = "Shot List",
+    showBackground = true,
+    widthDp = 390,
+    heightDp = 900
+)
+@Composable
+private fun ShotListScreenPreview() {
+    var previewShots by remember {
+        mutableStateOf(
+            listOf(
+                FilmShot(
+                    id = "preview-shot-1",
+                    projectId = "preview-project",
+                    sceneNumber = 1,
+                    shotOrder = 1,
+                    description = "A character waits on an empty platform.",
+                    shotType = "Extreme close-up",
+                    notes = "Focus on the character's expression.",
+                    isFilmed = false
+                ),
+                FilmShot(
+                    id = "preview-shot-2",
+                    projectId = "preview-project",
+                    sceneNumber = 1,
+                    shotOrder = 2,
+                    description = "A train arrives in the distance.",
+                    shotType = "Wide shot",
+                    notes = "Keep the platform in the foreground.",
+                    isFilmed = true
+                )
+            )
+        )
+    }
+
+    ShortListTheme {
+        ShotListScreen(
+            projectId = "preview-project",
+            projectTitle = "Standing Shot",
+            shots = previewShots,
+            onBack = {},
+            onAddShot = {},
+            onEditShot = {},
+            onFilmedChange = { shotId, filmed ->
+                previewShots = previewShots.map { shot ->
+                    if (shot.id == shotId) {
+                        shot.copy(isFilmed = filmed)
+                    } else {
+                        shot
+                    }
+                }
+            }
+        )
+    }
+}
+
+@Preview(
+    name = "Empty Shot List",
+    showBackground = true,
+    widthDp = 390,
+    heightDp = 900
+)
+@Composable
+private fun ShotListScreenEmptyPreview() {
+    ShortListTheme {
+        ShotListScreen(
+            projectId = "preview-project",
+            projectTitle = "My New Film",
+            shots = emptyList(),
+            onBack = {},
+            onAddShot = {},
+            onEditShot = {},
+            onFilmedChange = { _, _ -> }
+        )
+    }
+}
+
+@Preview(
+    name = "Loading Shots",
+    showBackground = true,
+    widthDp = 390,
+    heightDp = 900
+)
+@Composable
+private fun ShotListScreenLoadingPreview() {
+    ShortListTheme {
+        ShotListScreen(
+            projectId = "preview-project",
+            projectTitle = "Standing Shot",
+            shots = emptyList(),
+            onBack = {},
+            onAddShot = {},
+            onEditShot = {},
+            onFilmedChange = { _, _ -> },
+            isLoading = true
+        )
     }
 }
