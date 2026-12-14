@@ -20,6 +20,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.shortlist.ui.theme.ShortListTheme
 
+// Data model representing an individual film shot.
 data class FilmShot(
     val id: String,
     val projectId: String,
@@ -38,6 +39,7 @@ fun ShotListScreen(
     shots: List<FilmShot>,
     onBack: () -> Unit,
     onAddShot: () -> Unit,
+    onShotClick: (String) -> Unit,
     onEditShot: (String) -> Unit,
     onFilmedChange: (String, Boolean) -> Unit,
     isLoading: Boolean = false,
@@ -47,10 +49,12 @@ fun ShotListScreen(
     val gold = Color(0xFFFFD99A)
     val muted = Color(0xFFB9B1C8)
 
+    // Remember the selected filter.
     var selectedFilter by rememberSaveable(projectId) {
         mutableStateOf("All")
     }
 
+    // Retrieve shots belonging to the selected project.
     val projectShots = shots
         .filter { it.projectId == projectId }
         .sortedWith(
@@ -59,21 +63,30 @@ fun ShotListScreen(
                 .thenBy { it.id }
         )
 
-    val filmedCount = projectShots.count { it.isFilmed }
+    // Calculate the number of completed shots.
+    val filmedCount = projectShots.count {
+        it.isFilmed
+    }
 
+    // Filter shots based on their filming status.
     val visibleShots = when (selectedFilter) {
         "Pending" -> projectShots.filter { !it.isFilmed }
         "Filmed" -> projectShots.filter { it.isFilmed }
         else -> projectShots
     }
 
+    // Calculate filming progress.
     val progress = if (projectShots.isEmpty()) {
         0f
     } else {
         filmedCount.toFloat() / projectShots.size
     }
 
-    BackHandler(onBack = onBack)
+    BackHandler {
+        if (!isUpdating) {
+            onBack()
+        }
+    }
 
     Box(
         modifier = Modifier
@@ -94,9 +107,12 @@ fun ShotListScreen(
             contentPadding = PaddingValues(24.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp)
         ) {
+
+            // Back navigation.
             item {
                 TextButton(
                     onClick = onBack,
+                    enabled = !isUpdating,
                     contentPadding = PaddingValues(0.dp),
                     colors = ButtonDefaults.textButtonColors(
                         contentColor = gold
@@ -106,6 +122,7 @@ fun ShotListScreen(
                 }
             }
 
+            // Project title and caption.
             item {
                 Column {
                     Text(
@@ -116,7 +133,9 @@ fun ShotListScreen(
                         letterSpacing = 3.sp
                     )
 
-                    Spacer(modifier = Modifier.height(12.dp))
+                    Spacer(
+                        modifier = Modifier.height(12.dp)
+                    )
 
                     Text(
                         text = projectTitle,
@@ -125,7 +144,9 @@ fun ShotListScreen(
                         fontWeight = FontWeight.Bold
                     )
 
-                    Spacer(modifier = Modifier.height(8.dp))
+                    Spacer(
+                        modifier = Modifier.height(8.dp)
+                    )
 
                     Text(
                         text = "One shot closer to your story.",
@@ -135,12 +156,16 @@ fun ShotListScreen(
                 }
             }
 
+            // Filming progress card.
             if (!isLoading) {
                 item {
                     Card(
+                        modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(20.dp),
                         colors = CardDefaults.cardColors(
-                            containerColor = Color.White.copy(alpha = 0.07f)
+                            containerColor = Color.White.copy(
+                                alpha = 0.07f
+                            )
                         )
                     ) {
                         Column(
@@ -155,7 +180,9 @@ fun ShotListScreen(
                                 fontWeight = FontWeight.SemiBold
                             )
 
-                            Spacer(modifier = Modifier.height(8.dp))
+                            Spacer(
+                                modifier = Modifier.height(8.dp)
+                            )
 
                             Text(
                                 text = "$filmedCount of ${projectShots.size} shots filmed",
@@ -163,8 +190,11 @@ fun ShotListScreen(
                                 fontSize = 14.sp
                             )
 
-                            Spacer(modifier = Modifier.height(16.dp))
+                            Spacer(
+                                modifier = Modifier.height(16.dp)
+                            )
 
+                            // Progress bar.
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -187,7 +217,9 @@ fun ShotListScreen(
                                 }
                             }
 
-                            Spacer(modifier = Modifier.height(10.dp))
+                            Spacer(
+                                modifier = Modifier.height(10.dp)
+                            )
 
                             Text(
                                 text = "${projectShots.size - filmedCount} shots remaining",
@@ -199,13 +231,16 @@ fun ShotListScreen(
                 }
             }
 
+            // Add a new shot.
             item {
                 Button(
                     onClick = onAddShot,
                     enabled = !isLoading && !isUpdating,
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(16.dp),
-                    contentPadding = PaddingValues(vertical = 16.dp),
+                    contentPadding = PaddingValues(
+                        vertical = 16.dp
+                    ),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = gold,
                         contentColor = Color(0xFF171426)
@@ -219,6 +254,7 @@ fun ShotListScreen(
                 }
             }
 
+            // Shot filtering options.
             item {
                 Row(
                     modifier = Modifier
@@ -226,11 +262,23 @@ fun ShotListScreen(
                         .horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    listOf("All", "Pending", "Filmed").forEach { filter ->
+                    listOf(
+                        "All",
+                        "Pending",
+                        "Filmed"
+                    ).forEach { filter ->
+
                         FilterChip(
                             selected = selectedFilter == filter,
-                            onClick = { selectedFilter = filter },
-                            label = { Text(filter) },
+
+                            onClick = {
+                                selectedFilter = filter
+                            },
+
+                            label = {
+                                Text(filter)
+                            },
+
                             colors = FilterChipDefaults.filterChipColors(
                                 containerColor = Color.Transparent,
                                 labelColor = muted,
@@ -242,6 +290,7 @@ fun ShotListScreen(
                 }
             }
 
+            // Display an error message when necessary.
             if (!errorMessage.isNullOrBlank()) {
                 item {
                     Text(
@@ -252,6 +301,7 @@ fun ShotListScreen(
                 }
             }
 
+            // Loading state.
             if (isLoading) {
                 item {
                     Row(
@@ -266,10 +316,15 @@ fun ShotListScreen(
                         )
                     }
                 }
+
             } else if (visibleShots.isEmpty()) {
+
+                // Empty list state.
                 item {
                     Column(
-                        modifier = Modifier.padding(vertical = 24.dp)
+                        modifier = Modifier.padding(
+                            vertical = 24.dp
+                        )
                     ) {
                         Text(
                             text = when {
@@ -290,7 +345,9 @@ fun ShotListScreen(
                             fontWeight = FontWeight.SemiBold
                         )
 
-                        Spacer(modifier = Modifier.height(10.dp))
+                        Spacer(
+                            modifier = Modifier.height(10.dp)
+                        )
 
                         Text(
                             text = when {
@@ -311,17 +368,36 @@ fun ShotListScreen(
                         )
                     }
                 }
+
             } else {
+
+                // Display shots retrieved through the ViewModel.
                 items(
                     items = visibleShots,
                     key = { it.id }
                 ) { shot ->
+
                     ShotListCard(
                         shot = shot,
+
                         enabled = !isUpdating,
-                        onEdit = { onEditShot(shot.id) },
+
+                        // Open the Shot Details screen.
+                        onClick = {
+                            onShotClick(shot.id)
+                        },
+
+                        // Open the Edit Shot screen.
+                        onEdit = {
+                            onEditShot(shot.id)
+                        },
+
+                        // Request a filming-status update.
                         onToggleFilmed = {
-                            onFilmedChange(shot.id, !shot.isFilmed)
+                            onFilmedChange(
+                                shot.id,
+                                !shot.isFilmed
+                            )
                         }
                     )
                 }
@@ -330,10 +406,12 @@ fun ShotListScreen(
     }
 }
 
+// Individual clickable shot card.
 @Composable
 private fun ShotListCard(
     shot: FilmShot,
     enabled: Boolean,
+    onClick: () -> Unit,
     onEdit: () -> Unit,
     onToggleFilmed: () -> Unit
 ) {
@@ -341,16 +419,23 @@ private fun ShotListCard(
     val muted = Color(0xFFB9B1C8)
 
     Card(
+        onClick = onClick,
+        enabled = enabled,
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(
-            containerColor = Color(0xFF302B45)
+            containerColor = Color(0xFF302B45),
+            disabledContainerColor = Color(0xFF302B45)
         )
     ) {
         Column(
-            modifier = Modifier.padding(20.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+
+            // Scene and shot numbers.
             Text(
                 text = "SCENE ${shot.sceneNumber}  ·  SHOT ${shot.shotOrder}",
                 color = gold,
@@ -359,6 +444,7 @@ private fun ShotListCard(
                 letterSpacing = 1.sp
             )
 
+            // Shot description.
             Text(
                 text = shot.description,
                 color = Color.White,
@@ -366,12 +452,14 @@ private fun ShotListCard(
                 fontWeight = FontWeight.SemiBold
             )
 
+            // Shot type.
             Text(
                 text = shot.shotType,
                 color = muted,
                 fontSize = 13.sp
             )
 
+            // Additional production notes.
             if (shot.notes.isNotBlank()) {
                 Text(
                     text = shot.notes,
@@ -381,8 +469,13 @@ private fun ShotListCard(
                 )
             }
 
+            // Filming status.
             Text(
-                text = if (shot.isFilmed) "FILMED" else "PENDING",
+                text = if (shot.isFilmed) {
+                    "FILMED"
+                } else {
+                    "PENDING"
+                },
                 color = if (shot.isFilmed) {
                     Color(0xFFA8DEBB)
                 } else {
@@ -393,6 +486,23 @@ private fun ShotListCard(
                 letterSpacing = 1.sp
             )
 
+            // Open complete shot details.
+            TextButton(
+                onClick = onClick,
+                enabled = enabled,
+                contentPadding = PaddingValues(0.dp),
+                colors = ButtonDefaults.textButtonColors(
+                    contentColor = gold
+                )
+            ) {
+                Text(
+                    text = "View details →",
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+
+            // Change the filming status.
             OutlinedButton(
                 onClick = onToggleFilmed,
                 enabled = enabled,
@@ -411,6 +521,7 @@ private fun ShotListCard(
                 )
             }
 
+            // Edit the selected shot.
             TextButton(
                 onClick = onEdit,
                 enabled = enabled,
@@ -425,16 +536,17 @@ private fun ShotListCard(
     }
 }
 
-// Sample data belongs only to this preview.
-// Interactive Preview supports toggling the filmed status.
+// Preview with sample shots.
+// Sample data is only used inside Android Studio Preview.
 @Preview(
     name = "Shot List",
     showBackground = true,
     widthDp = 390,
-    heightDp = 900
+    heightDp = 1000
 )
 @Composable
 private fun ShotListScreenPreview() {
+
     var previewShots by remember {
         mutableStateOf(
             listOf(
@@ -465,15 +577,27 @@ private fun ShotListScreenPreview() {
     ShortListTheme {
         ShotListScreen(
             projectId = "preview-project",
+
             projectTitle = "Standing Shot",
+
             shots = previewShots,
+
             onBack = {},
+
             onAddShot = {},
+
+            onShotClick = {},
+
             onEditShot = {},
+
             onFilmedChange = { shotId, filmed ->
+
                 previewShots = previewShots.map { shot ->
+
                     if (shot.id == shotId) {
-                        shot.copy(isFilmed = filmed)
+                        shot.copy(
+                            isFilmed = filmed
+                        )
                     } else {
                         shot
                     }
@@ -483,6 +607,7 @@ private fun ShotListScreenPreview() {
     }
 }
 
+// Preview when a project contains no shots.
 @Preview(
     name = "Empty Shot List",
     showBackground = true,
@@ -491,6 +616,7 @@ private fun ShotListScreenPreview() {
 )
 @Composable
 private fun ShotListScreenEmptyPreview() {
+
     ShortListTheme {
         ShotListScreen(
             projectId = "preview-project",
@@ -498,12 +624,14 @@ private fun ShotListScreenEmptyPreview() {
             shots = emptyList(),
             onBack = {},
             onAddShot = {},
+            onShotClick = {},
             onEditShot = {},
             onFilmedChange = { _, _ -> }
         )
     }
 }
 
+// Preview while shots are loading.
 @Preview(
     name = "Loading Shots",
     showBackground = true,
@@ -512,6 +640,7 @@ private fun ShotListScreenEmptyPreview() {
 )
 @Composable
 private fun ShotListScreenLoadingPreview() {
+
     ShortListTheme {
         ShotListScreen(
             projectId = "preview-project",
@@ -519,6 +648,7 @@ private fun ShotListScreenLoadingPreview() {
             shots = emptyList(),
             onBack = {},
             onAddShot = {},
+            onShotClick = {},
             onEditShot = {},
             onFilmedChange = { _, _ -> },
             isLoading = true

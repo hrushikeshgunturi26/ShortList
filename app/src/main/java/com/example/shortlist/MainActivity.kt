@@ -23,6 +23,7 @@ import com.example.shortlist.ui.screens.FilmProject
 import com.example.shortlist.ui.screens.FilmShot
 import com.example.shortlist.ui.screens.LoginScreen
 import com.example.shortlist.ui.screens.ProjectsScreen
+import com.example.shortlist.ui.screens.ShotDetailsScreen
 import com.example.shortlist.ui.screens.ShotFormData
 import com.example.shortlist.ui.screens.ShotListScreen
 import com.example.shortlist.ui.screens.SignUpScreen
@@ -52,7 +53,8 @@ class MainActivity : ComponentActivity() {
             )
         )
 
-        val appViewModel = ViewModelProvider(this)[ShortListViewModel::class.java]
+        val appViewModel =
+            ViewModelProvider(this)[ShortListViewModel::class.java]
 
         setContent {
             ShortListTheme {
@@ -64,24 +66,30 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun ShortListApp(viewModel: ShortListViewModel) {
+
     var showSplash by rememberSaveable {
         mutableStateOf(true)
     }
 
     if (showSplash) {
         SplashScreen(
-            onSplashFinished = { showSplash = false }
+            onSplashFinished = {
+                showSplash = false
+            }
         )
         return
     }
 
     key(viewModel.userId) {
+
         if (viewModel.userId == null) {
+
             var showSignUp by rememberSaveable {
                 mutableStateOf(false)
             }
 
             if (showSignUp) {
+
                 SignUpScreen(
                     onSignUpSuccess = {
                         viewModel.refreshSession()
@@ -90,7 +98,9 @@ private fun ShortListApp(viewModel: ShortListViewModel) {
                         showSignUp = false
                     }
                 )
+
             } else {
+
                 LoginScreen(
                     onLoginSuccess = {
                         viewModel.refreshSession()
@@ -100,7 +110,9 @@ private fun ShortListApp(viewModel: ShortListViewModel) {
                     }
                 )
             }
+
         } else {
+
             SignedInScreens(viewModel)
         }
     }
@@ -108,6 +120,7 @@ private fun ShortListApp(viewModel: ShortListViewModel) {
 
 @Composable
 private fun SignedInScreens(viewModel: ShortListViewModel) {
+
     var currentScreen by rememberSaveable {
         mutableStateOf("projects")
     }
@@ -116,46 +129,105 @@ private fun SignedInScreens(viewModel: ShortListViewModel) {
         mutableStateOf<String?>(null)
     }
 
+    // Stores the shot selected for viewing.
+    var selectedShotId by rememberSaveable {
+        mutableStateOf<String?>(null)
+    }
+
+    // Stores the shot currently being edited.
     var editingShotId by rememberSaveable {
         mutableStateOf<String?>(null)
+    }
+
+    // Determines where to return after editing.
+    var returnToDetails by rememberSaveable {
+        mutableStateOf(false)
     }
 
     var showLogoutDialog by remember {
         mutableStateOf(false)
     }
 
+    // Find the selected project.
     val selectedProject = viewModel.projects.firstOrNull {
         it.id == selectedProjectId
     }
 
+    // Find the selected shot within the selected project.
+    val selectedShot = viewModel.shots.firstOrNull {
+        it.id == selectedShotId &&
+                it.projectId == selectedProjectId
+    }
+
+    // Calculate filming progress for every project.
     val projectsWithCounts = viewModel.projects.map { project ->
+
         val projectShots = viewModel.shots.filter {
             it.projectId == project.id
         }
 
         project.copy(
             totalShots = projectShots.size,
-            filmedShots = projectShots.count { it.isFilmed }
+            filmedShots = projectShots.count {
+                it.isFilmed
+            }
         )
     }
 
+    // Navigate back to the Projects screen.
     val returnToProjects: () -> Unit = {
-        selectedProjectId = null
-        editingShotId = null
-        currentScreen = "projects"
-        viewModel.clearError()
+        if (!viewModel.isSaving) {
+            selectedProjectId = null
+            selectedShotId = null
+            editingShotId = null
+            returnToDetails = false
+            currentScreen = "projects"
+            viewModel.clearError()
+        }
     }
 
-    // Wait for loading before checking restored navigation.
+    // Navigate back to the Shot List screen.
+    val returnToShotList: () -> Unit = {
+        if (!viewModel.isSaving) {
+            selectedShotId = null
+            editingShotId = null
+            returnToDetails = false
+            currentScreen = "shots"
+            viewModel.clearError()
+        }
+    }
+
+    // Return to the correct screen when leaving the shot form.
+    val leaveShotForm: () -> Unit = {
+
+        if (!viewModel.isSaving) {
+
+            viewModel.clearError()
+            editingShotId = null
+
+            if (returnToDetails && selectedShot != null) {
+                currentScreen = "shotDetails"
+            } else {
+                selectedShotId = null
+                currentScreen = "shots"
+            }
+
+            returnToDetails = false
+        }
+    }
+
+    // Check restored navigation after Firestore finishes loading.
     LaunchedEffect(
         currentScreen,
         selectedProject,
         viewModel.isLoading,
-        viewModel.loadFailed
+        viewModel.loadFailed,
+        viewModel.isSaving
     ) {
         if (
             !viewModel.isLoading &&
             !viewModel.loadFailed &&
+            !viewModel.isSaving &&
             currentScreen != "projects" &&
             selectedProject == null
         ) {
@@ -163,35 +235,63 @@ private fun SignedInScreens(viewModel: ShortListViewModel) {
         }
     }
 
-    // Navigate only after a shot has been saved successfully.
+    // Navigate only after Firestore confirms a successful save.
     LaunchedEffect(viewModel.savedShotProjectId) {
+
         viewModel.savedShotProjectId?.let { projectId ->
+
             selectedProjectId = projectId
             editingShotId = null
-            currentScreen = "shots"
+
+            if (
+                returnToDetails &&
+                selectedShotId != null &&
+                viewModel.shots.any {
+                    it.id == selectedShotId &&
+                            it.projectId == projectId
+                }
+            ) {
+                currentScreen = "shotDetails"
+            } else {
+                selectedShotId = null
+                currentScreen = "shots"
+            }
+
+            returnToDetails = false
             viewModel.consumeShotSaved()
         }
     }
 
+    // Handle the Android system back button.
     BackHandler(
-        enabled = currentScreen != "projects" || viewModel.isSaving
+        enabled = currentScreen != "projects" ||
+                viewModel.isSaving
     ) {
         if (!viewModel.isSaving) {
-            viewModel.clearError()
 
-            if (currentScreen == "shotForm") {
-                editingShotId = null
-                currentScreen = "shots"
-            } else {
-                returnToProjects()
+            when (currentScreen) {
+
+                "shotForm" -> leaveShotForm()
+
+                "shotDetails" -> returnToShotList()
+
+                "shots" -> returnToProjects()
+
+                else -> returnToProjects()
             }
         }
     }
 
+    // Logout confirmation dialog.
     if (showLogoutDialog) {
+
         AlertDialog(
-            onDismissRequest = { showLogoutDialog = false },
-            title = { Text("Log out?") },
+            onDismissRequest = {
+                showLogoutDialog = false
+            },
+            title = {
+                Text("Log out?")
+            },
             text = {
                 Text(
                     "Your saved projects and shots will remain " +
@@ -210,7 +310,9 @@ private fun SignedInScreens(viewModel: ShortListViewModel) {
             },
             dismissButton = {
                 TextButton(
-                    onClick = { showLogoutDialog = false }
+                    onClick = {
+                        showLogoutDialog = false
+                    }
                 ) {
                     Text("Cancel")
                 }
@@ -218,8 +320,14 @@ private fun SignedInScreens(viewModel: ShortListViewModel) {
         )
     }
 
-    Column(modifier = Modifier.fillMaxSize()) {
-        Surface(color = Color(0xFF0F172A)) {
+    Column(
+        modifier = Modifier.fillMaxSize()
+    ) {
+
+        // Application header.
+        Surface(
+            color = Color(0xFF0F172A)
+        ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -227,6 +335,7 @@ private fun SignedInScreens(viewModel: ShortListViewModel) {
                     .padding(horizontal = 16.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+
                 Text(
                     text = "ShortList",
                     color = Color.White,
@@ -234,10 +343,13 @@ private fun SignedInScreens(viewModel: ShortListViewModel) {
                 )
 
                 if (currentScreen == "projects") {
+
                     TextButton(
                         enabled = !viewModel.isLoading &&
                                 !viewModel.isSaving,
-                        onClick = { viewModel.loadData() }
+                        onClick = {
+                            viewModel.loadData()
+                        }
                     ) {
                         Text(
                             text = "Refresh",
@@ -248,7 +360,9 @@ private fun SignedInScreens(viewModel: ShortListViewModel) {
 
                 TextButton(
                     enabled = !viewModel.isSaving,
-                    onClick = { showLogoutDialog = true }
+                    onClick = {
+                        showLogoutDialog = true
+                    }
                 ) {
                     Text(
                         text = "Log out",
@@ -258,34 +372,47 @@ private fun SignedInScreens(viewModel: ShortListViewModel) {
             }
         }
 
-        viewModel.errorMessage?.let { message ->
-            Surface(
-                color = MaterialTheme.colorScheme.errorContainer
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(12.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = message,
-                        modifier = Modifier.weight(1f),
-                        color = MaterialTheme.colorScheme.onErrorContainer
-                    )
+        // Show general errors and provide a retry option.
+        if (
+            viewModel.loadFailed ||
+            currentScreen != "shotDetails"
+        ) {
+            viewModel.errorMessage?.let { message ->
 
-                    TextButton(
-                        onClick = {
-                            if (viewModel.loadFailed) {
-                                viewModel.loadData()
-                            } else {
-                                viewModel.clearError()
-                            }
-                        }
+                Surface(
+                    color = MaterialTheme.colorScheme.errorContainer
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            if (viewModel.loadFailed) "Retry" else "Dismiss"
+                            text = message,
+                            modifier = Modifier.weight(1f),
+                            color = MaterialTheme
+                                .colorScheme
+                                .onErrorContainer
                         )
+
+                        TextButton(
+                            onClick = {
+                                if (viewModel.loadFailed) {
+                                    viewModel.loadData()
+                                } else {
+                                    viewModel.clearError()
+                                }
+                            }
+                        ) {
+                            Text(
+                                if (viewModel.loadFailed) {
+                                    "Retry"
+                                } else {
+                                    "Dismiss"
+                                }
+                            )
+                        }
                     }
                 }
             }
@@ -296,19 +423,29 @@ private fun SignedInScreens(viewModel: ShortListViewModel) {
                 .weight(1f)
                 .fillMaxWidth()
         ) {
+
             when {
+
+                // Loading state.
                 viewModel.isLoading -> {
+
                     Column(
                         modifier = Modifier.align(Alignment.Center),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         CircularProgressIndicator()
-                        Spacer(Modifier.height(16.dp))
+
+                        Spacer(
+                            modifier = Modifier.height(16.dp)
+                        )
+
                         Text("Loading your projects and shots…")
                     }
                 }
 
+                // Firestore loading failure.
                 viewModel.loadFailed -> {
+
                     Text(
                         text = "Unable to load your data. Tap Retry above.",
                         modifier = Modifier
@@ -318,65 +455,202 @@ private fun SignedInScreens(viewModel: ShortListViewModel) {
                 }
 
                 else -> {
+
                     when (currentScreen) {
+
+                        // PROJECTS SCREEN
                         "projects" -> {
+
                             ProjectsScreen(
                                 projects = projectsWithCounts,
+
                                 onCreateProject = { title, description ->
                                     viewModel.addProject(
                                         title = title,
                                         description = description
                                     )
                                 },
+
                                 onProjectClick = { projectId ->
+
                                     viewModel.clearError()
+
                                     selectedProjectId = projectId
+                                    selectedShotId = null
+                                    editingShotId = null
+                                    returnToDetails = false
+
                                     currentScreen = "shots"
                                 },
+
                                 isSaving = viewModel.isSaving,
+
                                 saveError = viewModel.errorMessage,
-                                createdProjectId = viewModel.createdProjectId,
+
+                                createdProjectId =
+                                    viewModel.createdProjectId,
+
                                 onProjectCreatedHandled = {
                                     viewModel.consumeProjectCreated()
                                 },
+
                                 onClearError = {
                                     viewModel.clearError()
                                 }
                             )
                         }
 
+                        // SHOT LIST SCREEN
                         "shots" -> {
+
                             selectedProject?.let { project ->
+
                                 ShotListScreen(
                                     projectId = project.id,
+
                                     projectTitle = project.title,
+
                                     shots = viewModel.shots,
+
                                     onBack = returnToProjects,
+
                                     onAddShot = {
+
                                         viewModel.clearError()
+
                                         editingShotId = null
+                                        selectedShotId = null
+                                        returnToDetails = false
+
                                         currentScreen = "shotForm"
                                     },
-                                    onEditShot = { shotId ->
+
+                                    // Open the selected shot's details.
+                                    onShotClick = { shotId ->
+
                                         viewModel.clearError()
+
+                                        selectedShotId = shotId
+                                        editingShotId = null
+                                        returnToDetails = false
+
+                                        currentScreen = "shotDetails"
+                                    },
+
+                                    // Edit directly from the shot list.
+                                    onEditShot = { shotId ->
+
+                                        viewModel.clearError()
+
                                         editingShotId = shotId
+                                        selectedShotId = null
+                                        returnToDetails = false
+
                                         currentScreen = "shotForm"
                                     },
+
+                                    // Update the filming status in Firestore.
                                     onFilmedChange = { shotId, filmed ->
+
                                         viewModel.setFilmed(
                                             projectId = project.id,
                                             shotId = shotId,
                                             isFilmed = filmed
                                         )
-                                    }
+                                    },
+
+                                    isUpdating = viewModel.isSaving
                                 )
                             }
                         }
 
-                        "shotForm" -> {
+                        // SHOT DETAILS SCREEN
+                        "shotDetails" -> {
+
                             selectedProject?.let { project ->
-                                val existingShot = viewModel.shots
-                                    .firstOrNull {
+
+                                val shot = selectedShot
+
+                                if (shot == null) {
+
+                                    Column(
+                                        modifier = Modifier
+                                            .align(Alignment.Center)
+                                            .padding(24.dp),
+                                        horizontalAlignment =
+                                            Alignment.CenterHorizontally
+                                    ) {
+
+                                        Text(
+                                            "This shot is no longer available."
+                                        )
+
+                                        Spacer(
+                                            modifier = Modifier.height(12.dp)
+                                        )
+
+                                        TextButton(
+                                            onClick = returnToShotList
+                                        ) {
+                                            Text("Back to shots")
+                                        }
+                                    }
+
+                                } else {
+
+                                    ShotDetailsScreen(
+                                        projectTitle = project.title,
+
+                                        sceneNumber = shot.sceneNumber,
+
+                                        shotOrder = shot.shotOrder,
+
+                                        shotType = shot.shotType,
+
+                                        description = shot.description,
+
+                                        notes = shot.notes,
+
+                                        isFilmed = shot.isFilmed,
+
+                                        onBackClick = returnToShotList,
+
+                                        onEditClick = {
+
+                                            viewModel.clearError()
+
+                                            editingShotId = shot.id
+                                            returnToDetails = true
+
+                                            currentScreen = "shotForm"
+                                        },
+
+                                        onFilmedChange = { filmed ->
+
+                                            viewModel.setFilmed(
+                                                projectId = project.id,
+                                                shotId = shot.id,
+                                                isFilmed = filmed
+                                            )
+                                        },
+
+                                        isUpdating = viewModel.isSaving,
+
+                                        errorMessage =
+                                            viewModel.errorMessage
+                                    )
+                                }
+                            }
+                        }
+
+                        // ADD AND EDIT SHOT SCREEN
+                        "shotForm" -> {
+
+                            selectedProject?.let { project ->
+
+                                val existingShot =
+                                    viewModel.shots.firstOrNull {
+
                                         it.id == editingShotId &&
                                                 it.projectId == project.id
                                     }
@@ -385,49 +659,71 @@ private fun SignedInScreens(viewModel: ShortListViewModel) {
                                     editingShotId != null &&
                                     existingShot == null
                                 ) {
+
                                     Column(
-                                        modifier = Modifier.padding(24.dp)
+                                        modifier = Modifier
+                                            .align(Alignment.Center)
+                                            .padding(24.dp),
+                                        horizontalAlignment =
+                                            Alignment.CenterHorizontally
                                     ) {
-                                        Text("This shot is no longer available.")
+
+                                        Text(
+                                            "This shot is no longer available."
+                                        )
+
+                                        Spacer(
+                                            modifier = Modifier.height(12.dp)
+                                        )
 
                                         TextButton(
-                                            onClick = {
-                                                editingShotId = null
-                                                currentScreen = "shots"
-                                            }
+                                            onClick = returnToShotList
                                         ) {
                                             Text("Back to shots")
                                         }
                                     }
+
                                 } else {
+
                                     AddEditShotScreen(
                                         projectId = project.id,
+
                                         projectTitle = project.title,
+
                                         shotId = editingShotId,
+
                                         initialShot = existingShot?.let {
+
                                             ShotFormData(
-                                                sceneNumber = it.sceneNumber,
-                                                shotOrder = it.shotOrder,
-                                                description = it.description,
-                                                shotType = it.shotType,
+                                                sceneNumber =
+                                                    it.sceneNumber,
+
+                                                shotOrder =
+                                                    it.shotOrder,
+
+                                                description =
+                                                    it.description,
+
+                                                shotType =
+                                                    it.shotType,
+
                                                 notes = it.notes
                                             )
                                         },
-                                        saveError = viewModel.errorMessage,
+
+                                        saveError =
+                                            viewModel.errorMessage,
+
                                         onSave = { formData ->
+
                                             viewModel.saveShot(
                                                 projectId = project.id,
                                                 shotId = editingShotId,
                                                 data = formData
                                             )
                                         },
-                                        onBack = {
-                                            if (!viewModel.isSaving) {
-                                                viewModel.clearError()
-                                                editingShotId = null
-                                                currentScreen = "shots"
-                                            }
-                                        }
+
+                                        onBack = leaveShotForm
                                     )
                                 }
                             }
@@ -438,9 +734,14 @@ private fun SignedInScreens(viewModel: ShortListViewModel) {
         }
     }
 
-    // ProjectsScreen shows its own saving indicator in its dialog.
-    // Other screens use this modal to prevent duplicate actions.
-    if (viewModel.isSaving && currentScreen != "projects") {
+    // Prevent duplicate actions while saving.
+    // Projects and Shot Details have their own saving indicators.
+    if (
+        viewModel.isSaving &&
+        currentScreen != "projects" &&
+        currentScreen != "shotDetails"
+    ) {
+
         Dialog(
             onDismissRequest = {},
             properties = DialogProperties(
@@ -448,13 +749,21 @@ private fun SignedInScreens(viewModel: ShortListViewModel) {
                 dismissOnClickOutside = false
             )
         ) {
-            Surface(shape = MaterialTheme.shapes.large) {
+            Surface(
+                shape = MaterialTheme.shapes.large
+            ) {
+
                 Column(
                     modifier = Modifier.padding(28.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
+
                     CircularProgressIndicator()
-                    Spacer(Modifier.height(16.dp))
+
+                    Spacer(
+                        modifier = Modifier.height(16.dp)
+                    )
+
                     Text("Saving to your account…")
                 }
             }
