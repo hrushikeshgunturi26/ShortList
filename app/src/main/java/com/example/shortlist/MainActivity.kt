@@ -64,6 +64,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+// Controls application startup and authentication.
 @Composable
 private fun ShortListApp(viewModel: ShortListViewModel) {
 
@@ -80,9 +81,11 @@ private fun ShortListApp(viewModel: ShortListViewModel) {
         return
     }
 
-    key(viewModel.userId) {
+    val currentUserId = viewModel.userId
 
-        if (viewModel.userId == null) {
+    key(currentUserId) {
+
+        if (currentUserId == null) {
 
             var showSignUp by rememberSaveable {
                 mutableStateOf(false)
@@ -113,14 +116,20 @@ private fun ShortListApp(viewModel: ShortListViewModel) {
 
         } else {
 
-            SignedInScreens(viewModel)
+            SignedInScreens(
+                viewModel = viewModel,
+                userId = currentUserId
+            )
         }
     }
 }
 
+// Controls navigation after successful authentication.
 @Composable
-private fun SignedInScreens(viewModel: ShortListViewModel) {
-
+private fun SignedInScreens(
+    viewModel: ShortListViewModel,
+    userId: String
+) {
     var currentScreen by rememberSaveable {
         mutableStateOf("projects")
     }
@@ -129,17 +138,14 @@ private fun SignedInScreens(viewModel: ShortListViewModel) {
         mutableStateOf<String?>(null)
     }
 
-    // Stores the shot selected for viewing.
     var selectedShotId by rememberSaveable {
         mutableStateOf<String?>(null)
     }
 
-    // Stores the shot currently being edited.
     var editingShotId by rememberSaveable {
         mutableStateOf<String?>(null)
     }
 
-    // Determines where to return after editing.
     var returnToDetails by rememberSaveable {
         mutableStateOf(false)
     }
@@ -148,18 +154,18 @@ private fun SignedInScreens(viewModel: ShortListViewModel) {
         mutableStateOf(false)
     }
 
-    // Find the selected project.
+    // Retrieve the selected project.
     val selectedProject = viewModel.projects.firstOrNull {
         it.id == selectedProjectId
     }
 
-    // Find the selected shot within the selected project.
+    // Retrieve the selected shot.
     val selectedShot = viewModel.shots.firstOrNull {
         it.id == selectedShotId &&
                 it.projectId == selectedProjectId
     }
 
-    // Calculate filming progress for every project.
+    // Calculate filming progress for each project.
     val projectsWithCounts = viewModel.projects.map { project ->
 
         val projectShots = viewModel.shots.filter {
@@ -174,7 +180,7 @@ private fun SignedInScreens(viewModel: ShortListViewModel) {
         )
     }
 
-    // Navigate back to the Projects screen.
+    // Return to Projects.
     val returnToProjects: () -> Unit = {
         if (!viewModel.isSaving) {
             selectedProjectId = null
@@ -186,7 +192,7 @@ private fun SignedInScreens(viewModel: ShortListViewModel) {
         }
     }
 
-    // Navigate back to the Shot List screen.
+    // Return to Shot List.
     val returnToShotList: () -> Unit = {
         if (!viewModel.isSaving) {
             selectedShotId = null
@@ -197,7 +203,7 @@ private fun SignedInScreens(viewModel: ShortListViewModel) {
         }
     }
 
-    // Return to the correct screen when leaving the shot form.
+    // Return to the previous screen after leaving the form.
     val leaveShotForm: () -> Unit = {
 
         if (!viewModel.isSaving) {
@@ -216,7 +222,7 @@ private fun SignedInScreens(viewModel: ShortListViewModel) {
         }
     }
 
-    // Check restored navigation after Firestore finishes loading.
+    // Validate restored navigation after loading data.
     LaunchedEffect(
         currentScreen,
         selectedProject,
@@ -235,7 +241,7 @@ private fun SignedInScreens(viewModel: ShortListViewModel) {
         }
     }
 
-    // Navigate only after Firestore confirms a successful save.
+    // Navigate after Firestore confirms a successful save.
     LaunchedEffect(viewModel.savedShotProjectId) {
 
         viewModel.savedShotProjectId?.let { projectId ->
@@ -262,42 +268,40 @@ private fun SignedInScreens(viewModel: ShortListViewModel) {
         }
     }
 
-    // Handle the Android system back button.
+    // Android system back button.
     BackHandler(
         enabled = currentScreen != "projects" ||
                 viewModel.isSaving
     ) {
         if (!viewModel.isSaving) {
-
             when (currentScreen) {
-
                 "shotForm" -> leaveShotForm()
-
                 "shotDetails" -> returnToShotList()
-
                 "shots" -> returnToProjects()
-
                 else -> returnToProjects()
             }
         }
     }
 
-    // Logout confirmation dialog.
+    // Logout confirmation.
     if (showLogoutDialog) {
 
         AlertDialog(
             onDismissRequest = {
                 showLogoutDialog = false
             },
+
             title = {
                 Text("Log out?")
             },
+
             text = {
                 Text(
                     "Your saved projects and shots will remain " +
                             "in your account."
                 )
             },
+
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -308,6 +312,7 @@ private fun SignedInScreens(viewModel: ShortListViewModel) {
                     Text("Log out")
                 }
             },
+
             dismissButton = {
                 TextButton(
                     onClick = {
@@ -347,6 +352,7 @@ private fun SignedInScreens(viewModel: ShortListViewModel) {
                     TextButton(
                         enabled = !viewModel.isLoading &&
                                 !viewModel.isSaving,
+
                         onClick = {
                             viewModel.loadData()
                         }
@@ -372,7 +378,7 @@ private fun SignedInScreens(viewModel: ShortListViewModel) {
             }
         }
 
-        // Show general errors and provide a retry option.
+        // General Firebase error messages.
         if (
             viewModel.loadFailed ||
             currentScreen != "shotDetails"
@@ -388,6 +394,7 @@ private fun SignedInScreens(viewModel: ShortListViewModel) {
                             .padding(12.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
+
                         Text(
                             text = message,
                             modifier = Modifier.weight(1f),
@@ -443,7 +450,7 @@ private fun SignedInScreens(viewModel: ShortListViewModel) {
                     }
                 }
 
-                // Firestore loading failure.
+                // Loading failure.
                 viewModel.loadFailed -> {
 
                     Text(
@@ -465,6 +472,7 @@ private fun SignedInScreens(viewModel: ShortListViewModel) {
                                 projects = projectsWithCounts,
 
                                 onCreateProject = { title, description ->
+
                                     viewModel.addProject(
                                         title = title,
                                         description = description
@@ -525,7 +533,6 @@ private fun SignedInScreens(viewModel: ShortListViewModel) {
                                         currentScreen = "shotForm"
                                     },
 
-                                    // Open the selected shot's details.
                                     onShotClick = { shotId ->
 
                                         viewModel.clearError()
@@ -537,7 +544,6 @@ private fun SignedInScreens(viewModel: ShortListViewModel) {
                                         currentScreen = "shotDetails"
                                     },
 
-                                    // Edit directly from the shot list.
                                     onEditShot = { shotId ->
 
                                         viewModel.clearError()
@@ -549,7 +555,6 @@ private fun SignedInScreens(viewModel: ShortListViewModel) {
                                         currentScreen = "shotForm"
                                     },
 
-                                    // Update the filming status in Firestore.
                                     onFilmedChange = { shotId, filmed ->
 
                                         viewModel.setFilmed(
@@ -565,6 +570,7 @@ private fun SignedInScreens(viewModel: ShortListViewModel) {
                         }
 
                         // SHOT DETAILS SCREEN
+                        // Includes gallery reference image support.
                         "shotDetails" -> {
 
                             selectedProject?.let { project ->
@@ -577,6 +583,7 @@ private fun SignedInScreens(viewModel: ShortListViewModel) {
                                         modifier = Modifier
                                             .align(Alignment.Center)
                                             .padding(24.dp),
+
                                         horizontalAlignment =
                                             Alignment.CenterHorizontally
                                     ) {
@@ -599,6 +606,14 @@ private fun SignedInScreens(viewModel: ShortListViewModel) {
                                 } else {
 
                                     ShotDetailsScreen(
+
+                                        // Identifiers used for reference images.
+                                        userId = userId,
+
+                                        projectId = project.id,
+
+                                        shotId = shot.id,
+
                                         projectTitle = project.title,
 
                                         sceneNumber = shot.sceneNumber,
@@ -664,6 +679,7 @@ private fun SignedInScreens(viewModel: ShortListViewModel) {
                                         modifier = Modifier
                                             .align(Alignment.Center)
                                             .padding(24.dp),
+
                                         horizontalAlignment =
                                             Alignment.CenterHorizontally
                                     ) {
@@ -735,7 +751,6 @@ private fun SignedInScreens(viewModel: ShortListViewModel) {
     }
 
     // Prevent duplicate actions while saving.
-    // Projects and Shot Details have their own saving indicators.
     if (
         viewModel.isSaving &&
         currentScreen != "projects" &&
@@ -744,6 +759,7 @@ private fun SignedInScreens(viewModel: ShortListViewModel) {
 
         Dialog(
             onDismissRequest = {},
+
             properties = DialogProperties(
                 dismissOnBackPress = false,
                 dismissOnClickOutside = false
@@ -757,7 +773,6 @@ private fun SignedInScreens(viewModel: ShortListViewModel) {
                     modifier = Modifier.padding(28.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-
                     CircularProgressIndicator()
 
                     Spacer(
@@ -771,9 +786,12 @@ private fun SignedInScreens(viewModel: ShortListViewModel) {
     }
 }
 
+// ViewModel responsible for Firebase Authentication,
+// Cloud Firestore and application data.
 class ShortListViewModel : ViewModel() {
 
     private val auth = FirebaseAuth.getInstance()
+
     private val database = FirebaseFirestore.getInstance()
 
     var userId by mutableStateOf<String?>(null)
@@ -794,11 +812,11 @@ class ShortListViewModel : ViewModel() {
     var savedShotProjectId by mutableStateOf<String?>(null)
         private set
 
-    // ProjectsScreen observes this to close its dialog after success.
     var createdProjectId by mutableStateOf<String?>(null)
         private set
 
     private val projectItems = mutableStateListOf<FilmProject>()
+
     private val shotItems = mutableStateListOf<FilmShot>()
 
     val projects: List<FilmProject>
@@ -807,8 +825,9 @@ class ShortListViewModel : ViewModel() {
     val shots: List<FilmShot>
         get() = shotItems
 
-    // Ignore callbacks from an old session or load request.
+    // Ignore callbacks belonging to old accounts or requests.
     private var sessionGeneration = 0
+
     private var loadGeneration = 0
 
     private val authListener = FirebaseAuth.AuthStateListener {
@@ -820,8 +839,11 @@ class ShortListViewModel : ViewModel() {
         auth.addAuthStateListener(authListener)
     }
 
+    // Check the current Firebase authentication session.
     fun refreshSession() {
+
         val nextUserId = auth.currentUser?.uid
+
         if (nextUserId == userId) return
 
         sessionGeneration++
@@ -837,6 +859,7 @@ class ShortListViewModel : ViewModel() {
         isLoading = false
         isSaving = false
         loadFailed = false
+
         userId = nextUserId
 
         if (nextUserId != null) {
@@ -844,10 +867,13 @@ class ShortListViewModel : ViewModel() {
         }
     }
 
+    // Log out of Firebase.
     fun logout() {
+
         if (isSaving) return
 
         auth.signOut()
+
         refreshSession()
     }
 
@@ -865,11 +891,13 @@ class ShortListViewModel : ViewModel() {
         createdProjectId = null
     }
 
+    // Firestore path for the current user's projects.
     private fun projectsReference(uid: String) =
         database.collection("users")
             .document(uid)
             .collection("projects")
 
+    // Check that the request belongs to the current account.
     private fun sessionMatches(
         uid: String,
         generation: Int
@@ -880,20 +908,28 @@ class ShortListViewModel : ViewModel() {
     }
 
     private fun activeUid(): String? {
+
         val uid = userId
 
-        return if (uid != null && auth.currentUser?.uid == uid) {
+        return if (
+            uid != null &&
+            auth.currentUser?.uid == uid
+        ) {
             uid
         } else {
             null
         }
     }
 
+    // Retrieve projects and their shots from Firestore.
     fun loadData() {
+
         val uid = activeUid() ?: return
+
         if (isSaving || isLoading) return
 
         val session = sessionGeneration
+
         val request = ++loadGeneration
 
         isLoading = true
@@ -906,6 +942,7 @@ class ShortListViewModel : ViewModel() {
         }
 
         fun fail(exception: Exception) {
+
             if (!isCurrent()) return
 
             isLoading = false
@@ -916,23 +953,37 @@ class ShortListViewModel : ViewModel() {
         projectsReference(uid)
             .get(Source.SERVER)
             .addOnSuccessListener { projectSnapshot ->
+
                 if (!isCurrent()) return@addOnSuccessListener
 
                 try {
-                    val loadedProjects = projectSnapshot.documents.map {
-                        FilmProject(
-                            id = it.id,
-                            title = requiredText(it, "title"),
-                            description = requiredText(it, "description")
-                        )
-                    }.sortedBy { it.title.lowercase() }
+
+                    val loadedProjects =
+                        projectSnapshot.documents.map {
+
+                            FilmProject(
+                                id = it.id,
+                                title = requiredText(it, "title"),
+                                description = requiredText(
+                                    it,
+                                    "description"
+                                )
+                            )
+                        }.sortedBy {
+                            it.title.lowercase()
+                        }
 
                     if (loadedProjects.isEmpty()) {
+
                         projectItems.clear()
                         shotItems.clear()
+
                         isLoading = false
+
                     } else {
+
                         val shotTasks = loadedProjects.map { project ->
+
                             projectsReference(uid)
                                 .document(project.id)
                                 .collection("shots")
@@ -941,8 +992,11 @@ class ShortListViewModel : ViewModel() {
 
                         Tasks.whenAllSuccess<QuerySnapshot>(shotTasks)
                             .addOnSuccessListener { snapshots ->
+
                                 if (isCurrent()) {
+
                                     try {
+
                                         val loadedShots =
                                             snapshots.flatMapIndexed {
                                                     index, snapshot ->
@@ -951,14 +1005,21 @@ class ShortListViewModel : ViewModel() {
                                                     loadedProjects[index].id
 
                                                 snapshot.documents.map {
-                                                    readShot(it, projectId)
+                                                    readShot(
+                                                        it,
+                                                        projectId
+                                                    )
                                                 }
                                             }
 
                                         projectItems.clear()
-                                        projectItems.addAll(loadedProjects)
+
+                                        projectItems.addAll(
+                                            loadedProjects
+                                        )
 
                                         shotItems.clear()
+
                                         shotItems.addAll(
                                             loadedShots.sortedWith(
                                                 compareBy<FilmShot> {
@@ -970,6 +1031,7 @@ class ShortListViewModel : ViewModel() {
                                         )
 
                                         isLoading = false
+
                                     } catch (exception: Exception) {
                                         fail(exception)
                                     }
@@ -979,6 +1041,7 @@ class ShortListViewModel : ViewModel() {
                                 fail(it)
                             }
                     }
+
                 } catch (exception: Exception) {
                     fail(exception)
                 }
@@ -988,14 +1051,17 @@ class ShortListViewModel : ViewModel() {
             }
     }
 
+    // Create a new film project.
     fun addProject(
         title: String,
         description: String
     ) {
         val uid = activeUid() ?: return
+
         if (isSaving || isLoading || loadFailed) return
 
         val cleanTitle = title.trim()
+
         val cleanDescription = description.trim()
 
         if (
@@ -1005,6 +1071,7 @@ class ShortListViewModel : ViewModel() {
         ) {
             errorMessage =
                 "Enter a title of 1–60 characters and a description of up to 250 characters."
+
             return
         }
 
@@ -1020,9 +1087,12 @@ class ShortListViewModel : ViewModel() {
 
         commitWrite(
             uid = uid,
+
             write = { transaction ->
+
                 transaction.set(
                     reference,
+
                     mapOf(
                         "title" to cleanTitle,
                         "description" to cleanDescription,
@@ -1030,21 +1100,24 @@ class ShortListViewModel : ViewModel() {
                     )
                 )
             },
+
             onSaved = {
+
                 projectItems.add(0, project)
 
-                // Tell the project dialog that saving succeeded.
                 createdProjectId = project.id
             }
         )
     }
 
+    // Add a new shot or update an existing shot.
     fun saveShot(
         projectId: String,
         shotId: String?,
         data: ShotFormData
     ) {
         val uid = activeUid() ?: return
+
         if (isSaving || isLoading || loadFailed) return
 
         if (projectItems.none { it.id == projectId }) {
@@ -1053,9 +1126,12 @@ class ShortListViewModel : ViewModel() {
         }
 
         val description = data.description.trim()
+
         val shotType = data.shotType.trim()
+
         val notes = data.notes.trim()
 
+        // Validate shot information.
         if (
             data.sceneNumber <= 0 ||
             data.shotOrder <= 0 ||
@@ -1067,11 +1143,13 @@ class ShortListViewModel : ViewModel() {
         ) {
             errorMessage =
                 "Check the scene and shot numbers, description, shot type and notes."
+
             return
         }
 
         val oldShot = shotItems.firstOrNull {
-            it.id == shotId && it.projectId == projectId
+            it.id == shotId &&
+                    it.projectId == projectId
         }
 
         if (shotId != null && oldShot == null) {
@@ -1082,7 +1160,8 @@ class ShortListViewModel : ViewModel() {
         val projectReference = projectsReference(uid)
             .document(projectId)
 
-        val shotsReference = projectReference.collection("shots")
+        val shotsReference = projectReference
+            .collection("shots")
 
         val reference = if (shotId == null) {
             shotsReference.document()
@@ -1112,31 +1191,44 @@ class ShortListViewModel : ViewModel() {
 
         commitWrite(
             uid = uid,
+
             write = { transaction ->
+
                 check(transaction.get(projectReference).exists()) {
                     "The project no longer exists. Refresh your projects."
                 }
 
                 if (shotId == null) {
+
+                    // Create a new Firestore document.
                     transaction.set(
                         reference,
+
                         fields + mapOf(
                             "isFilmed" to false,
                             "createdAt" to FieldValue.serverTimestamp()
                         )
                     )
+
                 } else {
+
                     check(transaction.get(reference).exists()) {
                         "The shot no longer exists. Refresh your projects."
                     }
 
-                    // Editing form fields does not overwrite filming status.
-                    transaction.update(reference, fields)
+                    // Preserve the existing filming status.
+                    transaction.update(
+                        reference,
+                        fields
+                    )
                 }
             },
+
             onSaved = {
+
                 val index = shotItems.indexOfFirst {
-                    it.id == reference.id && it.projectId == projectId
+                    it.id == reference.id &&
+                            it.projectId == projectId
                 }
 
                 if (index == -1) {
@@ -1150,16 +1242,19 @@ class ShortListViewModel : ViewModel() {
         )
     }
 
+    // Update the filming status of an individual shot.
     fun setFilmed(
         projectId: String,
         shotId: String,
         isFilmed: Boolean
     ) {
         val uid = activeUid() ?: return
+
         if (isSaving || isLoading || loadFailed) return
 
         val existing = shotItems.firstOrNull {
-            it.id == shotId && it.projectId == projectId
+            it.id == shotId &&
+                    it.projectId == projectId
         } ?: return
 
         if (existing.isFilmed == isFilmed) return
@@ -1173,7 +1268,9 @@ class ShortListViewModel : ViewModel() {
 
         commitWrite(
             uid = uid,
+
             write = { transaction ->
+
                 check(transaction.get(projectReference).exists()) {
                     "The project no longer exists. Refresh your projects."
                 }
@@ -1184,18 +1281,23 @@ class ShortListViewModel : ViewModel() {
 
                 transaction.update(
                     reference,
+
                     mapOf(
                         "isFilmed" to isFilmed,
                         "updatedAt" to FieldValue.serverTimestamp()
                     )
                 )
             },
+
             onSaved = {
+
                 val index = shotItems.indexOfFirst {
-                    it.id == shotId && it.projectId == projectId
+                    it.id == shotId &&
+                            it.projectId == projectId
                 }
 
                 if (index != -1) {
+
                     shotItems[index] = shotItems[index].copy(
                         isFilmed = isFilmed
                     )
@@ -1204,6 +1306,7 @@ class ShortListViewModel : ViewModel() {
         )
     }
 
+    // Execute a Firestore transaction.
     private fun commitWrite(
         uid: String,
         write: (Transaction) -> Unit,
@@ -1214,36 +1317,48 @@ class ShortListViewModel : ViewModel() {
         isSaving = true
         errorMessage = null
 
-        // Transactions may retry, so update UI state only after success.
         database.runTransaction<Unit> { transaction ->
+
             write(transaction)
+
         }.addOnSuccessListener {
+
             if (sessionMatches(uid, session)) {
+
                 isSaving = false
+
                 onSaved()
             }
+
         }.addOnFailureListener { exception ->
+
             if (sessionMatches(uid, session)) {
+
                 isSaving = false
+
                 errorMessage = readableError(exception)
             }
         }
     }
 
+    // Retrieve a required text value from Firestore.
     private fun requiredText(
         document: DocumentSnapshot,
         field: String
     ): String {
+
         return document.getString(field)
             ?: throw IllegalStateException(
                 "Saved data is missing the '$field' field."
             )
     }
 
+    // Validate scene and shot numbers.
     private fun positiveNumber(
         document: DocumentSnapshot,
         field: String
     ): Int {
+
         val number = document.getLong(field)
 
         check(
@@ -1256,18 +1371,42 @@ class ShortListViewModel : ViewModel() {
         return number.toInt()
     }
 
+    // Convert a Firestore document into a FilmShot object.
     private fun readShot(
         document: DocumentSnapshot,
         projectId: String
     ): FilmShot {
+
         return FilmShot(
             id = document.id,
+
             projectId = projectId,
-            sceneNumber = positiveNumber(document, "sceneNumber"),
-            shotOrder = positiveNumber(document, "shotOrder"),
-            description = requiredText(document, "description"),
-            shotType = requiredText(document, "shotType"),
-            notes = requiredText(document, "notes"),
+
+            sceneNumber = positiveNumber(
+                document,
+                "sceneNumber"
+            ),
+
+            shotOrder = positiveNumber(
+                document,
+                "shotOrder"
+            ),
+
+            description = requiredText(
+                document,
+                "description"
+            ),
+
+            shotType = requiredText(
+                document,
+                "shotType"
+            ),
+
+            notes = requiredText(
+                document,
+                "notes"
+            ),
+
             isFilmed = document.getBoolean("isFilmed")
                 ?: throw IllegalStateException(
                     "Saved data is missing the filming status."
@@ -1275,10 +1414,17 @@ class ShortListViewModel : ViewModel() {
         )
     }
 
-    private fun readableError(exception: Exception): String {
+    // Convert Firebase exceptions into readable messages.
+    private fun readableError(
+        exception: Exception
+    ): String {
+
         return when (exception) {
+
             is FirebaseFirestoreException -> {
+
                 when (exception.code) {
+
                     FirebaseFirestoreException.Code.PERMISSION_DENIED ->
                         "Access denied. Check your Firestore rules and signed-in account."
 
@@ -1298,16 +1444,22 @@ class ShortListViewModel : ViewModel() {
             }
 
             is IllegalStateException ->
-                exception.message ?: "The saved data could not be read."
+                exception.message
+                    ?: "The saved data could not be read."
 
             else ->
                 "Something went wrong. Check your connection and try again."
         }
     }
 
+    // Remove the authentication listener when the ViewModel is cleared.
     override fun onCleared() {
+
         sessionGeneration++
         loadGeneration++
+
         auth.removeAuthStateListener(authListener)
+
+        super.onCleared()
     }
 }
